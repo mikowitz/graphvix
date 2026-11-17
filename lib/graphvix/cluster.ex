@@ -1,12 +1,21 @@
 defmodule Graphvix.Cluster do
-  defstruct [:id, attributes: %{graph: %{}, node: %{}}, nodes: []]
+  alias Graphvix.{Builder, Subgraph}
 
-  def new(id), do: %__MODULE__{id: id}
+  defstruct [:id, attributes: %{graph: %{}, node: %{}}, nodes: [], subgraphs: [], clusters: []]
 
-  def set_attributes(_, _, _), do: nil
+  def new(id), do: %__MODULE__{id: Builder.id(id)}
 
-  def add_node(%__MODULE__{} = cluster, _), do: cluster
-  def add_node(%__MODULE__{} = cluster, _, _), do: cluster
+  def set_attributes(%__MODULE__{} = cluster, key, attrs \\ %{}) when key in [:graph, :node] do
+    attrs = Builder.attrs(attrs)
 
-  def add_subgraph(%__MODULE__{} = cluster, _), do: cluster
+    attrs = Map.update(cluster.attributes, key, attrs, &Map.merge(&1, attrs))
+    %{cluster | attributes: attrs}
+  end
+
+  def add_node(%__MODULE__{} = cluster, node_id, attrs \\ []),
+    do: Builder.add_node(cluster, node_id, attrs)
+
+  def add_subgraph(%__MODULE__{} = cluster, %Subgraph{} = s) do
+    %{cluster | subgraphs: cluster.subgraphs ++ [s]}
+  end
 end

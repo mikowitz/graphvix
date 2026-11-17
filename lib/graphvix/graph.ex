@@ -6,4 +6,14 @@ defmodule Graphvix.Graph do
             subgraphs: [],
             clusters: [],
             attributes: %{graph: %{}, node: %{}, edge: %{}}
+
+  def new(opts \\ []) do
+    digraph = Keyword.get(opts, :digraph, true)
+    strict = Keyword.get(opts, :strict, false)
+
+    %__MODULE__{
+      digraph: digraph,
+      strict: strict
+    }
+  end
 end
