@@ -19,7 +19,7 @@ defmodule Graphvix.Mixfile do
         licenses: ["MIT"],
         links: @links
       ],
-      elixir: "~> 1.20",
+      elixir: "~> 1.18",
       build_embedded: Mix.env() == :prod,
       start_permanent: Mix.env() == :prod,
       deps: deps()

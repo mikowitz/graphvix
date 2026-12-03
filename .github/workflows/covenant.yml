@@ -1,0 +1,47 @@
+name: "Covenant"
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    name: Covenant
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+
+      - name: Set up Elixir
+        uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124
+        with:
+          otp-version: 29
+          elixir-version: '1.20'
+
+      - name: Restore cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        id: cache-deps
+        with:
+          path: |
+            deps
+            _build
+            !_build/test/lib/ex_png
+          key: ${{runner.os}}-1.20-covenant-deps-cache-${{ hashFiles(format('{0}{1}', github.workspace, '/mix.lock')) }}
+
+      - if: steps.cache-deps.outputs.cache-hit != 'true'
+        name: Fetch mix dependencies
+        run: mix deps.get
+
+      - if: steps.cache-deps.outputs.cache-hit != 'true'
+        name: Compile dependencies
+        run: MIX_ENV=test mix deps.compile
+
+      - name: Covenant check
+        run: MIX_ENV=test mix covenant.check
+
+
+
+
