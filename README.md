@@ -1,274 +1,335 @@
 # Graphvix
 
-[![Build Status](https://travis-ci.org/mikowitz/graphvix.svg?branch=master)](https://travis-ci.org/mikowitz/graphvix)
+[![CI](https://github.com/mikowitz/graphvix/actions/workflows/ci.yml/badge.svg)](https://github.com/mikowitz/graphvix/actions/workflows/ci.yml)
 
-Graphviz in Elixir
+Build [Graphviz](https://graphviz.org/) graphs in Elixir.
+
+Graphvix models a graph as plain, immutable data. Every function returns a
+new graph, so graphs are built with pipes, and can be compared, stored and
+reused like any other value. When you output a graph, Graphvix also warns
+you about the mistakes Graphviz would silently ignore.
 
 ## Installation
 
-If [available in Hex](https://hex.pm/docs/publish), the package can be installed as:
-
-1. Add `graphvix` to your list of dependencies in `mix.exs`:
+Add `graphvix` to your dependencies in `mix.exs`:
 
 ```elixir
 def deps do
-  [{:graphvix, "~> 1.0.0"}]
+  [{:graphvix, "~> 2.0"}]
 end
 ```
 
-# Usage
+Building graphs and producing DOT text needs nothing else. To compile graphs
+to images with `Graphvix.compile/3`, install Graphviz so that `dot` is on
+your `PATH`.
 
-See [the wiki](https://github.com/mikowitz/graphvix/wiki/Examples) for examples.
+## Quick start
 
-## API Overview
+```elixir
+alias Graphvix.Cluster
 
-* Create a new graph
+graph =
+  Graphvix.new()
+  |> Graphvix.set_attributes(:graph, rankdir: "LR")
+  |> Graphvix.add_cluster(
+    Cluster.new("backend")
+    |> Cluster.set_attributes(:graph, label: "Backend")
+    |> Cluster.add_node(:api)
+    |> Cluster.add_node(:db, shape: "cylinder")
+  )
+  |> Graphvix.add_node(:web)
+  |> Graphvix.add_edge(:web, :api)
+  |> Graphvix.add_edge(:api, :db, label: "SQL")
 
-    `Graphvix.Graph.new/0`
+Graphvix.compile(graph, "architecture", :svg)
+#=> {:ok, "architecture.svg"}
+```
 
-* Add a vertex to a graph
+`Graphvix.to_dot(graph)` returns the DOT text that is compiled:
 
-    `Graphvix.Graph.add_vertex/2`
-    `Graphvix.Graph.add_vertex/3`
+```dot
+digraph G {
+  rankdir="LR";
+  subgraph "cluster_backend" {
+    label="Backend";
+    "api";
+    "db" [shape="cylinder"];
+  }
+  "web";
+  "web" -> "api";
+  "api" -> "db" [label="SQL"];
+}
+```
 
-* Add an edge between two vertices
+## Graphs
 
-    `Graphvix.Graph.add_edge/3`
-    `Graphvix.Graph.add_edge/4`
+`Graphvix.new/1` creates a directed, non-strict graph. Pass `digraph: false`
+for an undirected graph (edges render as `--`) and `strict: true` to forbid
+multi-edges.
 
-* Create a vertex with type `record`
+```elixir
+Graphvix.new(digraph: false, strict: true)
+```
 
-    `Graphvix.Record.new/1`
-    `Graphvix.Record.new/2`
+## Nodes
 
-* Add a record vertex to a graph
+Nodes are identified by ids you choose: strings, atoms or numbers, all
+stored as strings, so `:a`, `"a"` name the same node.
 
-    `Graphvix.Graph.add_record/2`
+```elixir
+graph =
+  Graphvix.new()
+  |> Graphvix.add_node(:start, label: "Start", shape: "circle")
+  |> Graphvix.add_node(:finish)
+```
 
-* Create a vertex using HTML table markup
+Adding a node that already exists merges the new attributes into it, which
+is how you update a node:
 
-    `Graphvix.HTMLRecord.new/1`
-    `Graphvix.HTMLRecord.new/2`
+```elixir
+graph = Graphvix.add_node(graph, :finish, color: "red")
+```
 
-* Add an HTML table vertex to a graph
+## Edges
 
-    `Graphvix.Graph.add_html_record/2`
+```elixir
+graph = Graphvix.add_edge(graph, :start, :finish, label: "go", style: "dashed")
+```
 
-* Save a graph to disk in `.dot` format
+Each call adds a separate edge, so calling it twice draws two edges. The
+endpoints don't have to be added as nodes first; Graphviz creates them.
 
-    `Graphvix.Graph.write/2`
+An endpoint can attach to a [port](#records) or a compass point:
 
-* Save and compile a graph (defaults to `.png`)
+| Endpoint | Renders as |
+| --- | --- |
+| `"a"` | `"a"` |
+| `{"a", "p1"}` | `"a":"p1"` |
+| `{"a", "p1", :ne}` | `"a":"p1":ne` |
+| `{"a", nil, :ne}` | `"a":ne` |
 
-    `Graphvix.Graph.compile/2`
-    `Graphvix.Graph.compile/3`
+Compass points are `:n`, `:ne`, `:e`, `:se`, `:s`, `:sw`, `:w`, `:nw`, `:c`
+and `:_`.
 
-* Save, compile and open a graph (defaults to `.png` and your OS's default image viewer)
+Edges can only be added to the root graph, never inside a subgraph or
+cluster, because an edge inside a cluster silently pulls both of its
+endpoints into that cluster.
 
-    `Graphvix.Graph.graph/2`
-    `Graphvix.Graph.graph/3`
+## Attributes
 
-## Basic Usage
+Attributes are keyword lists or maps, with atom or string keys. Values can
+be strings, numbers, atoms or booleans; `nil` means "not set". See the
+[Graphviz attribute reference](https://graphviz.org/doc/info/attrs.html) for
+what's available.
 
-1. Alias the necessary module for ease of use
+`Graphvix.set_attributes/3` sets the graph's own attributes and the defaults
+for every node and edge:
 
-    ```elixir
-    alias Graphvix.Graph
-    ```
+```elixir
+graph =
+  Graphvix.new()
+  |> Graphvix.set_attributes(:graph, rankdir: "LR", splines: "ortho")
+  |> Graphvix.set_attributes(:node, shape: "box", fontname: "Helvetica")
+  |> Graphvix.set_attributes(:edge, color: "gray")
+```
 
-1. Create a new graph.
+## Subgraphs and clusters
 
-    ```elixir
-    graph = Graph.new()
-    ```
+A `Graphvix.Cluster` is a group of nodes that Graphviz draws inside a box. A
+`Graphvix.Subgraph` is a group that isn't drawn, usually used to set
+attributes such as `rank: "same"` on a set of nodes. Both are built on their
+own, then added to the graph or to another subgraph or cluster, and nest to
+any depth.
 
-1. Add a simple vertex with a label
+```elixir
+alias Graphvix.{Cluster, Subgraph}
 
-    ```elixir
-    {graph, vertex_id} = Graph.add_vertex(graph, "vertex label")
-    ```
+inner = Cluster.new("inner") |> Cluster.add_node(:b)
 
-1. Add a vertex with a label and attributes
+outer =
+  Cluster.new("outer")
+  |> Cluster.set_attributes(:graph, label: "Outer", style: "filled", fillcolor: "lightgray")
+  |> Cluster.set_attributes(:node, color: "red")
+  |> Cluster.add_cluster(inner)
+  |> Cluster.add_node(:a)
 
-    ```elixir
-    {graph, vertex2_id} = Graph.add_vertex(
-      graph,
-      "my other vertex",
-      color: "blue", shape: "diamond"
-    )
-    ```
+same_rank =
+  Subgraph.new("top")
+  |> Subgraph.set_attributes(:graph, rank: "same")
+  |> Subgraph.add_node(:c)
+  |> Subgraph.add_node(:d)
 
-1. Add an edge between two existing vertices
+graph =
+  Graphvix.new()
+  |> Graphvix.add_cluster(outer)
+  |> Graphvix.add_subgraph(same_rank)
+  |> Graphvix.add_edge(:a, :c)
+```
 
-    ```elixir
-    {graph, edge_id} = Graph.add_edge(
-      graph,
-      vertex_id, vertex2_id,
-      label: "Edge", color: "green"
-    )
-    ```
+A cluster with id `"outer"` is rendered as `subgraph "cluster_outer"`, so
+attributes that refer to a cluster, such as `lhead` and `ltail`, need the
+full name:
 
-1. Add a cluster containing one or more nodes
+```elixir
+graph =
+  graph
+  |> Graphvix.set_attributes(:graph, compound: true)
+  |> Graphvix.add_edge(:c, :b, lhead: "cluster_inner")
+```
 
-    ```elixir
-    {graph, cluster_id} = Graph.add_cluster(graph, [vertex_id, vertex2_id])
-    ```
+Subgraphs and clusters take `:graph` and `:node` attributes; edge defaults
+belong on the root graph.
 
 ## Records
 
-1. Alias the necessary module for ease of use
+A `Graphvix.Record` is a node label made of cells. A list is a row of cells,
+`column/1` stacks cells vertically, and rows and columns nest. A cell
+`{port, text}` is a port that edges can attach to.
 
-    ```elixir
-    alias Graphvix.Record
-    ```
+```elixir
+import Graphvix.Record, only: [column: 1, row: 1]
+alias Graphvix.Record
 
-1. Create a simple record that contains only a row of cells
+record =
+  Record.new([
+    {"in", "input"},
+    column(["a", row(["b", "c"]), "d"]),
+    {"out", "output"}
+  ])
 
-    ```elixir
-    record = Record.new(Record.row(["a", "b", "c"]))
-    ```
+graph =
+  Graphvix.new()
+  |> Graphvix.add_node(:struct, label: record)
+  |> Graphvix.add_edge({:struct, "out"}, :next)
+```
 
-    * A record with a top-level row can also be created by just passing a list
+The node is given `shape="record"` automatically, unless you set
+`shape: "Mrecord"` for rounded corners. Cell text is escaped, so `|`, `{`,
+`}`, `<` and `>` in your text are always shown as written.
 
-      ```elixir
-      record = Record.new(["a", "b", "c"])
-      ```
-1. Create a record with a single column of cells
+## HTML records
 
-    ```elixir
-    record = Record.new(Record.column(["a", "b", "c"]))
-    ```
+A `Graphvix.HTMLRecord` is an
+[HTML-like label](https://graphviz.org/doc/info/shapes.html#html): a table
+built with `tr/1`, `td/2`, `font/2` and `br/0`. Tables can be nested in
+cells, and `td(..., port: "name")` makes a port.
 
-1. Create a record with nested rows and columns
+```elixir
+import Graphvix.HTMLRecord, only: [tr: 1, td: 1, td: 2, font: 2, br: 0]
+alias Graphvix.HTMLRecord
 
-    ```elixir
-    import Graphvix.Record, only: [column: 1, row: 1]
+table =
+  HTMLRecord.new(
+    [
+      tr([td(font("Users", point_size: 16), colspan: 2, bgcolor: "lightblue")]),
+      tr([td("id", port: "id"), td("integer")]),
+      tr([td("name"), td(["first", br(), "last"])])
+    ],
+    border: 0,
+    cellborder: 1
+  )
 
-    record = Record.new(row([
-      "a",
-      column([
-        "b",
-        row(["c", "d", "e"]),
-        "f"
-      ]),
-      "g"
-    ])
-    ```
+graph =
+  Graphvix.new()
+  |> Graphvix.add_node(:users, label: table)
+  |> Graphvix.add_edge({:users, "id"}, :posts)
+```
 
-### Ports
-
-1. Ports can be attached to record cells by passing a tuple of `{port_name, label}`
-
-    ```elixir
-    import Graphvix.Record, only: [column: 1, row: 1]
-
-    record = Record.new(row([
-      {"port_a", "a"},
-      column([
-        "b",
-        row(["c", {"port_d", "d"}, "e"]),
-        "f"
-      ]),
-      "g"
-    ])
-    ```
-
-1. Edges can be drawn from specific ports on a record
-
-    ```elixir
-    {graph, record_id} = Graph.add_record(graph, record)
-
-    {graph, _edge_id} = Graph.add_edge({record_id, "port_a"}, vertex_id)
-
-    ```
-
-## HTML Table Records
-
-1. Alias the necessary modules for ease of use
-
-    ```elixir
-    alias Graphvix.HTMLRecord
-    ```
-
-1. Create a simple table
-
-    ```elixir
-    record = HTMLRecord.new([
-      tr([
-        td("a"),
-        td("b"),
-        td("c")
-      ]),
-      tr([
-        td("d", port: "port_d"),
-        td("e"),
-        td("f")
-      ])
-    ])
-    ```
-
-1. Or a more complex table
-
-    ```elixir
-    record = HTMLRecord.new([
-      tr([
-        td("a", rowspan: 3),
-        td("b", colspan: 2),
-        td("f", rowspan: 3)
-      ]),
-      tr([
-        td("c"),
-        td("d")
-      ])
-      tr([
-        td("e", colspan: 2)
-      ])
-    ])
-    ```
-
-Cells can also use the `font/2` and `br/0` helper methods to add font styling and forced line breaks. See
-the documentation for `Graphvix.HTMLRecord` for examples.
+Attribute names use underscores in Elixir and hyphens in the output
+(`point_size:` → `point-size="16"`). Text is escaped as HTML entities. The
+node is given `shape="plaintext"` unless you set a shape. HTML labels also
+work on graphs, clusters and edges.
 
 ## Output
 
-1. Convert the graph to DOT format
+```elixir
+Graphvix.to_dot(graph)
+#=> "digraph G {\n ..."
 
-    ```elixir
-    Graph.to_dot(graph)
-    """
-    digraph G {
-      cluster c0 {
-        v0 [label="vertex label"]
-        v1 [label="my other vertex",color="blue",shape="diamond"]
+Graphvix.write(graph, "my_graph")
+#=> :ok, having written my_graph.dot
 
-        v0 -> v1 [label="Edge",color="green"]
-      }
-    }
-    """
-    ```
-1. Save the graph to a .dot file, with an optional filename
+Graphvix.compile(graph, "my_graph")
+#=> {:ok, "my_graph.png"}, having written my_graph.dot and my_graph.png
 
-    ```elixir
-    Graph.write(graph, "first_graph") #=> creates "first_graph.dot"
-    ```
+Graphvix.compile(graph, "my_graph", :pdf)
+#=> {:ok, "my_graph.pdf"}
+```
 
-1. Compile the graph to a .png or .pdf using the `dot` command
+`compile/3` accepts any format `dot` supports. It never raises: it returns
+`{:error, reason}` if the file can't be written, `dot` isn't on your `PATH`,
+or `dot` fails.
 
-    ```elixir
-    ## creates first_graph.dot and first_graph.png
-    Graph.compile(graph, "first_graph")
+The output is deterministic: statements are written in a fixed order, in
+the order you added them, with attributes sorted, so the same graph always
+produces the same text. Every id, name and value is quoted and escaped for
+you.
 
-    ## creates first_graph.dot and first_graph.pdf
-    Graph.compile(graph, "first_graph", :pdf)
-    ```
+## Warnings
 
-1. Compile the graph using the `dot` command and open the resulting file
+Graphviz quietly ignores or works around many mistakes. `Graphvix.warnings/1`
+finds them, and `to_dot/1`, `write/2` and `compile/3` log each one with
+`Logger.warning/1`. Warnings never stop the graph being output.
 
-    ```elixir
-    ## creates first_graph.dot and first_graph.pdf; opens first_graph.png
-    Graph.graph(graph, "first_graph")
+```elixir
+alias Graphvix.Cluster
 
-    ## creates first_graph.dot and first_graph.pdf; opens first_graph.pdf
-    Graph.graph(graph, "first_graph", :pdf)
-    ```
+Graphvix.new()
+|> Graphvix.add_cluster(Cluster.new("1") |> Cluster.add_node(:a))
+|> Graphvix.add_cluster(Cluster.new("2") |> Cluster.add_node(:a))
+|> Graphvix.add_node(:b, colour: "red")
+|> Graphvix.warnings()
+#=> [
+#=>   {:multiple_clusters, "a", kept: ["cluster_1"], ignored: [["cluster_2"]]},
+#=>   {:unknown_attribute, {:node, "b"}, "colour"}
+#=> ]
+```
 
+Graphvix warns about:
+
+- attributes Graphviz doesn't know (`colour`, `Color`)
+- attributes set on elements that don't use them (`shape` on an edge)
+- a node listed in two clusters, of which Graphviz keeps only one
+- a node listed in a cluster and in a cluster nested inside it
+- a node silently pulled out of a cluster by a `rank` subgraph
+- subgraphs or clusters with the same name, which Graphviz merges
+- edges to ports the node doesn't define
+- record labels on a non-record shape, or anywhere but a node's own label
+- unknown HTML attributes
+- one node given different values for an attribute in different blocks
+- invalid compass points
+
+Warnings are tagged tuples, so you can pattern-match on them. See
+`Graphvix.Warnings` for every kind.
+
+## Upgrading from 1.x
+
+2.0 is a rewrite. Graphs are now immutable values instead of mutable
+`:digraph` tables, and every function returns the updated graph instead of
+a `{graph, id}` tuple.
+
+| 1.x | 2.0 |
+| --- | --- |
+| `Graph.new()` | `Graphvix.new()` |
+| `{graph, id} = Graph.add_vertex(graph, "label", attrs)` | `graph = Graphvix.add_node(graph, id, [label: "label"] ++ attrs)` — you choose the id |
+| `{graph, id} = Graph.add_edge(graph, a, b, attrs)` | `graph = Graphvix.add_edge(graph, a, b, attrs)` |
+| `{graph, id} = Graph.add_cluster(graph, [v1, v2])` | `Graphvix.add_cluster(graph, Cluster.new(id) \|> Cluster.add_node(v1) \|> ...)` |
+| `Graph.set_graph_property(graph, :size, "4,4")` | `Graphvix.set_attributes(graph, :graph, size: "4,4")` |
+| `Record.new(body, attrs)` | `Record.new(body)`; put the attributes on `Graphvix.add_node/3` |
+| `Graph.add_record(graph, record)` | `Graphvix.add_node(graph, id, label: record)` |
+| `Graph.add_html_record(graph, record)` | `Graphvix.add_node(graph, id, label: record)` |
+| `Graph.to_dot/1`, `write/2`, `compile/3` | `Graphvix.to_dot/1`, `write/2`, `compile/3` |
+| `Graph.graph/3` (compile and open) | no equivalent; `compile/3` returns the path to open |
+
+Other changes to expect in your output:
+
+- Ids, names and values are always quoted and escaped, and record cell text
+  is escaped, so `|` no longer splits a cell.
+- A cluster with id `"x"` is always named `cluster_x`.
+- HTML records render on a single line.
+- `write/2` and `compile/3` return `:ok`/`{:ok, path}` or `{:error, reason}`
+  instead of raising.
+
+## License
+
+MIT. See [LICENSE.md](LICENSE.md).

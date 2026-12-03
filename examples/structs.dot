@@ -1,10 +1,7 @@
 digraph G {
-
-  v0 [label="<f0> left | <f1> mid\ dle | <f2> right",shape="record"]
-  v1 [label="<f0> one | <f1> two",shape="record"]
-  v2 [label="hello\nworld | { b | { c | <here> d | e } | f } | g | h",shape="record"]
-
-  v0 -> v1
-  v0 -> v2
-
+  "struct1" [label="<f0> left | <f1> mid\ dle | <f2> right", shape="record"];
+  "struct2" [label="<f0> one | <f1> two", shape="record"];
+  "struct3" [label="hello\nworld | { b | { c | <here> d | e } | f } | g | h", shape="record"];
+  "struct1":"f1" -> "struct2":"f0";
+  "struct1":"f2" -> "struct3":"here";
 }

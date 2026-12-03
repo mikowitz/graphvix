@@ -1,26 +1,27 @@
-alias Graphvix.Graph
+# A small call graph, after the "hello world" example in the Graphviz docs.
+#
+# Run with `mix run examples/basic.ex`; writes basic.dot and basic.png next
+# to this file.
 
-graph = Graph.new
+graph =
+  Graphvix.new()
+  |> Graphvix.set_attributes(:graph, size: "4,4")
+  |> Graphvix.add_node(:main, shape: "box")
+  |> Graphvix.add_node(:parse)
+  |> Graphvix.add_node(:execute)
+  |> Graphvix.add_node(:init)
+  |> Graphvix.add_node(:cleanup)
+  |> Graphvix.add_node(:make_string, label: "make a\nstring")
+  |> Graphvix.add_node(:printf)
+  |> Graphvix.add_node(:compare, shape: "box", style: "filled", color: ".7 .3 1.0")
+  |> Graphvix.add_edge(:main, :parse, weight: 8)
+  |> Graphvix.add_edge(:parse, :execute)
+  |> Graphvix.add_edge(:execute, :compare, color: "red")
+  |> Graphvix.add_edge(:main, :init, style: "dotted")
+  |> Graphvix.add_edge(:main, :printf, style: "bold", label: "100 times")
+  |> Graphvix.add_edge(:main, :cleanup)
+  |> Graphvix.add_edge(:execute, :make_string)
+  |> Graphvix.add_edge(:execute, :printf)
+  |> Graphvix.add_edge(:init, :make_string)
 
-graph = Graph.set_graph_property(graph, :size, "4,4")
-
-{graph, main} = Graph.add_vertex(graph, "main", shape: "box")
-{graph, parse} = Graph.add_vertex(graph, "parse")
-{graph, execute} = Graph.add_vertex(graph, "execute")
-{graph, init} = Graph.add_vertex(graph, "init")
-{graph, cleanup} = Graph.add_vertex(graph, "cleanup")
-{graph, make_string} = Graph.add_vertex(graph, "make a\nstring")
-{graph, printf} = Graph.add_vertex(graph, "printf")
-{graph, compare} = Graph.add_vertex(graph, "compare", shape: "box", style: "filled", color: ".7 .3 1.0")
-
-{graph, _} = Graph.add_edge(graph, main, parse, weight: 8)
-{graph, _} = Graph.add_edge(graph, parse, execute)
-{graph, _} = Graph.add_edge(graph, execute, compare, color: "red")
-{graph, _} = Graph.add_edge(graph, main, init, style: "dotted")
-{graph, _} = Graph.add_edge(graph, main, printf, style: "bold", label: "100 times")
-{graph, _} = Graph.add_edge(graph, main, cleanup)
-{graph, _} = Graph.add_edge(graph, execute, make_string)
-{graph, _} = Graph.add_edge(graph, execute, printf)
-{graph, _} = Graph.add_edge(graph, init, make_string)
-
-Graph.write(graph, "examples/basic.dot")
+{:ok, _} = Graphvix.compile(graph, Path.join(__DIR__, "basic"))

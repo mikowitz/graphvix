@@ -2,9 +2,138 @@ defmodule Graphvix.Warnings do
   @moduledoc """
   Finds the things Graphviz silently tolerates or silently resolves.
 
-  `warnings/1` is pure: it walks the graph in render order and returns a list
-  of tagged tuples, without logging, I/O or raising.
+  Call this through `Graphvix.warnings/1`. It is pure: it returns a list of
+  tagged tuples and never logs, raises or touches the file system.
+  `Graphvix.to_dot/1`, `Graphvix.write/2` and `Graphvix.compile/3` log the
+  list when a graph is output. Warnings can only be computed once the whole
+  graph exists, because subgraphs and clusters are built inside-out.
+
+  The tuple shapes below are stable, so callers can pattern-match on them.
+
+  ## Targets and paths
+
+  Attribute warnings name a `t:target/0`:
+
+    * `:graph` - the root graph's attributes.
+    * `{:subgraph, path}`, `{:cluster, path}` - a subgraph's or cluster's
+      graph attributes.
+    * `{:node_default, path}`, `{:edge_default, path}` - a `node [...]` or
+      `edge [...]` default.
+    * `{:node, node_id}` - a node's own attributes.
+    * `{:edge, from, to}` - an edge's attributes.
+
+  A `t:path/0` is the list of **emitted** names of the blocks enclosing a
+  statement, outermost first, including plain subgraphs:
+  `["cluster_outer", "s1"]`. `[]` is the root. A subgraph's or cluster's own
+  path ends with its own name.
+
+  ## Kinds
+
+    * `{:unknown_attribute, target, key}` - Graphviz does not know the
+      attribute (`colour`, `Color`), so it is ignored. Checked against
+      `Graphvix.Attributes`.
+    * `{:unsupported_attribute, target, key}` - a known attribute on an
+      element that does not use it, such as `rank` on the root graph or
+      `shape` on an edge.
+    * `{:multiple_clusters, node_id, kept: path, ignored: [path]}` - the node
+      is listed in clusters that do not contain each other. Graphviz keeps
+      it in the first one it reads and silently drops it from the rest.
+    * `{:nested_clusters, node_id, placed: path, also: [path]}` - the node is
+      listed in a cluster and in a cluster nested inside it. Graphviz places
+      it in the deepest one.
+    * `{:duplicate_name, name, [path]}` - two subgraphs or clusters have the
+      same emitted name. DOT names are global, so they merge into one.
+    * `{:unknown_port, {from, to}, node_id, port}` - an edge uses a port that
+      no occurrence of the node defines in its `Graphvix.Record` or
+      `Graphvix.HTMLRecord` label. Graphviz attaches the edge to the node
+      itself.
+    * `{:record_shape, node_id, shape}` - a node with a `Graphvix.Record`
+      label sets a shape other than `record` or `Mrecord`, so the record
+      syntax is printed as text.
+    * `{:unknown_html_attribute, node_id, element, key}` - an attribute on a
+      `:table`, `:td` or `:font` that is not in
+      `Graphvix.HTMLRecord.allowed_attributes/1`.
+    * `{:conflicting_attribute, node_id, key, winner: {path, value}, others:
+      [{path, value}]}` - occurrences of the node in different blocks set the
+      attribute to different values. Graphviz uses the value it reads last,
+      `winner`. A block's own nodes are rendered after its nested blocks, so
+      the root's value wins over a cluster's.
+    * `{:record_label_misplaced, target}` - a `Graphvix.Record` used as a
+      label anywhere other than a node's own label, where it is printed as
+      text.
+    * `{:invalid_compass_point, {from, to}, node_id, value}` - a compass
+      point that is not one of `:n :ne :e :se :s :sw :w :nw :c :_`. It is
+      left out of the output.
+
+  `nil`-valued attributes are treated as not set. Attribute values are not
+  validated.
+
+  ## Cluster placement
+
+  Placement warnings predict where Graphviz puts each node, and agree with
+  `dot` 13.0.0. A node's occurrences are walked in the order Graphviz reads
+  them, and only occurrences in clusters count. A subgraph is treated as a
+  cluster when its id starts with `cluster` in any case, or when it sets
+  `cluster: true`. Occurrences at the root, in plain subgraphs, or as edge
+  endpoints never anchor a node, so declaring every node at the root and
+  then grouping them never warns.
+
+  Unless the root graph sets `newrank: true`, a subgraph with a non-empty
+  `rank` pins its nodes to the cluster enclosing it (or the root), taking
+  them out of any cluster outside it.
+
+  ## Order
+
+  The list is ordered by the position, in the rendered output, of the
+  statement each warning concerns (for placement and conflict warnings, the
+  node's first occurrence). Ties are broken by kind, in the order listed
+  above, then by attribute key, an edge's `from` before its `to`, and HTML
+  attributes in the order the label renders them.
+
+  ## Example
+
+      alias Graphvix.Cluster
+
+      Graphvix.new()
+      |> Graphvix.add_cluster(Cluster.new("1") |> Cluster.add_node("a"))
+      |> Graphvix.add_cluster(Cluster.new("2") |> Cluster.add_node("a"))
+      |> Graphvix.add_node("b", colour: "red")
+      |> Graphvix.warnings()
+      #=> [
+      #=>   {:multiple_clusters, "a", kept: ["cluster_1"], ignored: [["cluster_2"]]},
+      #=>   {:unknown_attribute, {:node, "b"}, "colour"}
+      #=> ]
   """
+
+  @typedoc "Emitted names of the enclosing blocks, outermost first; `[]` is the root."
+  @type path :: [String.t()]
+
+  @typedoc "The element an attribute warning concerns."
+  @type target ::
+          :graph
+          | {:subgraph, path()}
+          | {:cluster, path()}
+          | {:node, String.t()}
+          | {:edge, Graphvix.Edge.endpoint(), Graphvix.Edge.endpoint()}
+          | {:node_default, path()}
+          | {:edge_default, path()}
+
+  @typedoc "One warning. See the module documentation for each kind."
+  @type warning ::
+          {:unknown_attribute, target(), String.t()}
+          | {:unsupported_attribute, target(), String.t()}
+          | {:multiple_clusters, String.t(), [kept: path(), ignored: [path()]]}
+          | {:nested_clusters, String.t(), [placed: path(), also: [path()]]}
+          | {:duplicate_name, String.t(), [path()]}
+          | {:unknown_port, {Graphvix.Edge.endpoint(), Graphvix.Edge.endpoint()}, String.t(),
+             String.t()}
+          | {:record_shape, String.t(), term()}
+          | {:unknown_html_attribute, String.t(), :table | :td | :font, String.t()}
+          | {:conflicting_attribute, String.t(), String.t(),
+             [winner: {path(), term()}, others: [{path(), term()}]]}
+          | {:record_label_misplaced, target()}
+          | {:invalid_compass_point, {Graphvix.Edge.endpoint(), Graphvix.Edge.endpoint()},
+             String.t(), term()}
 
   alias Graphvix.{Attributes, Cluster, Graph, HTMLRecord, Record, Subgraph}
 
@@ -27,7 +156,8 @@ defmodule Graphvix.Warnings do
              |> Enum.with_index()
              |> Map.new()
 
-  @spec warnings(Graph.t()) :: [tuple()]
+  @doc "Returns the warnings for `graph`. See `Graphvix.warnings/1`."
+  @spec warnings(Graph.t()) :: [warning()]
   def warnings(%Graph{} = graph) do
     statements = graph |> statements() |> Enum.with_index()
     newrank = truthy?(attrs(graph.attributes, :graph)["newrank"])

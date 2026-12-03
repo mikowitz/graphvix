@@ -1,15 +1,11 @@
 digraph G {
-
-  size="4,4"
-
-  v0 [label="a",shape="polygon",sides="5",peripheries="3",color="lightblue",style="filled"]
-  v1 [label="b"]
-  v2 [label="hello world",shape="polygon",sides="4",skew=".4"]
-  v3 [label="d",shape="invtriangle"]
-  v4 [label="e",shape="polygon",sides="4",distortion=".7"]
-
-  v0 -> v1
-  v1 -> v2
-  v1 -> v3
-
+  size="4,4";
+  "a" [color="lightblue", peripheries="3", shape="polygon", sides="5", style="filled"];
+  "b";
+  "c" [label="hello world", shape="polygon", sides="4", skew=".4"];
+  "d" [shape="invtriangle"];
+  "e" [distortion=".7", shape="polygon", sides="4"];
+  "a" -> "b";
+  "b" -> "c";
+  "b" -> "d";
 }

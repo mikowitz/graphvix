@@ -1,7 +1,68 @@
 defmodule Graphvix.Render do
   @moduledoc """
   Turns a `Graphvix.Graph` into DOT text, writes it to disk and compiles it
-  with Graphviz's `dot`, logging `Graphvix.warnings/1` at output time.
+  with Graphviz's `dot`.
+
+  Call these through `Graphvix.to_dot/1`, `Graphvix.write/2` and
+  `Graphvix.compile/3`, which delegate here.
+
+  ## Warnings
+
+  Each output call computes `Graphvix.warnings/1` and logs every entry once
+  with `Logger.warning/1`, before returning the text, writing the file or
+  running `dot`. Warnings never stop output.
+
+  ## Output format
+
+  The DOT text is fixed byte for byte, so output is reproducible and
+  diffable:
+
+    * The graph is always named `G`: `digraph G {`, `graph G {`, or either
+      prefixed by `strict `.
+    * Inside every block, statements come in this order: graph attributes,
+      the `node [...]` default, the `edge [...]` default (root only),
+      subgraphs, clusters, the block's own nodes, then edges (root only).
+      Within each kind, statements are in the order they were added.
+    * Each statement is on its own line, indented two spaces per level and
+      ending in `;`. Blocks close with a bare `}`. There are no blank lines,
+      and the text ends with `}` and a newline.
+    * Graph attributes are one `key="value";` line each; node and edge
+      attributes and defaults are a ` [k="v", k2="v2"]` list. Keys are
+      sorted, and an empty list is left out. `nil` values are left out.
+    * Ids, names, ports and values are double-quoted. A `"` gets a backslash
+      unless it is already escaped, and a trailing backslash is doubled so
+      the closing quote always closes; other backslashes are left as
+      written, so Graphviz escapes such as `\\n` and `\\l` work.
+    * Numbers, atoms and booleans are rendered as quoted text
+      (`fontsize: 10` → `fontsize="10"`). Values are never otherwise
+      rewritten.
+    * A subgraph is `subgraph "<id>"`; a cluster is `subgraph "cluster_<id>"`.
+    * Endpoints render as `"a"`, `"a":"p"`, `"a":"p":ne` and `"a":ne`. An
+      invalid compass point is left out.
+    * A `Graphvix.Record` label is rendered as a quoted string and a
+      `Graphvix.HTMLRecord` label as `<...>`. A node whose own label is a
+      record gets `shape="record"` (or `shape="plaintext"` for an HTML
+      record) unless the node sets its own shape.
+
+  For example:
+
+  ```dot
+  strict digraph G {
+    rankdir="LR";
+    node [shape="box"];
+    subgraph "s1" {
+      rank="same";
+      "c";
+      "d";
+    }
+    subgraph "cluster_outer" {
+      label="Outer";
+      "a" [label="Start"];
+    }
+    "a" [style="filled"];
+    "a" -> "c";
+  }
+  ```
   """
 
   require Logger
@@ -10,17 +71,20 @@ defmodule Graphvix.Render do
 
   @compass_points ~w(n ne e se s sw w nw c _)a
 
+  @doc "Returns the graph as DOT text, logging its warnings. See `Graphvix.to_dot/1`."
   @spec to_dot(Graph.t()) :: String.t()
   def to_dot(%Graph{} = g) do
     log_warnings(g)
     dot(g)
   end
 
+  @doc "Writes the DOT text to `basename.dot`. See `Graphvix.write/2`."
   @spec write(Graph.t(), Path.t()) :: :ok | {:error, term()}
   def write(%Graph{} = g, basename) do
     File.write(basename <> ".dot", to_dot(g))
   end
 
+  @doc "Writes `basename.dot` and compiles it with `dot`. See `Graphvix.compile/3`."
   @spec compile(Graph.t(), Path.t(), atom()) :: {:ok, Path.t()} | {:error, term()}
   def compile(%Graph{} = g, basename, format \\ :png) do
     output = "#{basename}.#{format}"

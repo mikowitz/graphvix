@@ -1,4 +1,8 @@
 defmodule Graphvix.Builder do
+  @moduledoc false
+  # Shared construction helpers for Graphvix, Graphvix.Subgraph and
+  # Graphvix.Cluster: id and attribute-key normalization, and node merging.
+
   alias Graphvix.Node
 
   def id(id) when is_binary(id), do: id

@@ -1,25 +1,30 @@
-alias Graphvix.{Graph, Record, RecordSubset}
+# Record labels with ports, after the structs example in the Graphviz docs.
+#
+# Run with `mix run examples/structs.ex`; writes structs.dot and structs.png
+# next to this file.
 
-graph = Graph.new()
+import Graphvix.Record, only: [column: 1, row: 1]
+alias Graphvix.Record
 
-top_record = Record.new([{"f0", "left"}, {"f1", "mid\\ dle"}, {"f2", "right"}])
-one_two_record = Record.new([{"f0", "one"}, {"f1", "two"}])
-hello_record = Record.new([
-  "hello\\nworld",
-  Record.column([
-    "b",
-    Record.row(["c", {"here", "d"}, "e"]),
-    "f"
-  ]),
-  "g",
-  "h"
-])
+# `\ ` keeps the space in "mid dle" and `\n` is a line break; Graphvix passes
+# both Graphviz escapes through unchanged.
+top = Record.new([{"f0", "left"}, {"f1", "mid\\ dle"}, {"f2", "right"}])
+one_two = Record.new([{"f0", "one"}, {"f1", "two"}])
 
-{graph, top} = Graph.add_record(graph, top_record)
-{graph, one_two} = Graph.add_record(graph, one_two_record)
-{graph, hello} = Graph.add_record(graph, hello_record)
+hello =
+  Record.new([
+    "hello\\nworld",
+    column(["b", row(["c", {"here", "d"}, "e"]), "f"]),
+    "g",
+    "h"
+  ])
 
-{graph, _} = Graph.add_edge(graph, top, one_two)
-{graph, _} = Graph.add_edge(graph, top, hello)
+graph =
+  Graphvix.new()
+  |> Graphvix.add_node(:struct1, label: top)
+  |> Graphvix.add_node(:struct2, label: one_two)
+  |> Graphvix.add_node(:struct3, label: hello)
+  |> Graphvix.add_edge({:struct1, "f1"}, {:struct2, "f0"})
+  |> Graphvix.add_edge({:struct1, "f2"}, {:struct3, "here"})
 
-Graph.write(graph, "examples/structs.dot")
+{:ok, _} = Graphvix.compile(graph, Path.join(__DIR__, "structs"))
