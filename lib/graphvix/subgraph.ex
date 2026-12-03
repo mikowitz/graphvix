@@ -1,5 +1,5 @@
 defmodule Graphvix.Subgraph do
-  alias Graphvix.{Builder, Cluster}
+  alias Graphvix.{Builder, Cluster, Subgraph}
 
   defstruct [:id, attributes: %{graph: %{}, node: %{}}, nodes: [], subgraphs: [], clusters: []]
 
@@ -17,5 +17,9 @@ defmodule Graphvix.Subgraph do
 
   def add_cluster(%__MODULE__{} = subgraph, %Cluster{} = c) do
     %{subgraph | clusters: subgraph.clusters ++ [c]}
+  end
+
+  def add_subgraph(%__MODULE__{} = subgraph, %Subgraph{} = s) do
+    %{subgraph | subgraphs: subgraph.subgraphs ++ [s]}
   end
 end

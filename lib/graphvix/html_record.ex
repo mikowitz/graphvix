@@ -65,4 +65,10 @@ defmodule Graphvix.HTMLRecord do
     |> String.replace(">", "&gt;")
     |> String.replace("\"", "&quot;")
   end
+
+  defimpl Inspect do
+    def inspect(%@for{} = record, _opts) do
+      "<" <> @for.to_label(record) <> ">"
+    end
+  end
 end

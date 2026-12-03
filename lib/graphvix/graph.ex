@@ -1,4 +1,6 @@
 defmodule Graphvix.Graph do
+  @type t :: %__MODULE__{}
+
   defstruct edges: [],
             nodes: [],
             digraph: true,

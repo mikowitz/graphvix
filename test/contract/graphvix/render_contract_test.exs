@@ -13,13 +13,14 @@ defmodule Graphvix.RenderContractTest do
     Path.join(System.tmp_dir!(), "graphvix-render-#{System.unique_integer([:positive])}")
   end
 
-  # Runs `dot -T<format>` on DOT text; returns {output, exit_status}.
+  # Runs `dot -T<format>` on DOT text; returns {output, exit_status}. JSON output
+  # keeps stderr separate so dot's own warnings cannot corrupt it.
   defp run_dot(text, format) do
     path = tmp_base() <> ".dot"
     File.write!(path, text)
 
     try do
-      System.cmd("dot", ["-T#{format}", path], stderr_to_stdout: true)
+      System.cmd("dot", ["-T#{format}", path], stderr_to_stdout: format != "json")
     after
       File.rm(path)
     end

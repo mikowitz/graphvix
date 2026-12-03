@@ -33,4 +33,10 @@ defmodule Graphvix.Record do
     |> Regex.replace(text, fn _, run -> run <> run end)
     |> String.replace(~r/([{}|<>])/, "\\\\\\1")
   end
+
+  defimpl Inspect do
+    def inspect(%@for{} = record, _opts) do
+      "\"" <> @for.to_label(record) <> "\""
+    end
+  end
 end

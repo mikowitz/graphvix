@@ -6,7 +6,7 @@ defmodule Graphvix do
   function returns a new graph, so graphs are built with pipes.
   """
 
-  alias Graphvix.{Builder, Cluster, Edge, Graph, Subgraph}
+  alias Graphvix.{Builder, Cluster, Edge, Graph, Render, Subgraph}
 
   def new(opts \\ []), do: Graph.new(opts)
 
@@ -31,4 +31,10 @@ defmodule Graphvix do
     attrs = Map.update(graph.attributes, key, attrs, &Map.merge(&1, attrs))
     %{graph | attributes: attrs}
   end
+
+  defdelegate to_dot(graph), to: Render
+  defdelegate write(graph, basename), to: Render
+  defdelegate compile(graph, basename, format \\ :png), to: Render
+
+  defdelegate warnings(graph), to: Graphvix.Warnings
 end

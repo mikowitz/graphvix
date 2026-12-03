@@ -183,7 +183,7 @@ defmodule Graphvix.Attributes do
   def source do
     %{
       url: "https://graphviz.org/doc/info/attrs.html",
-      page_modified: "2024-07-28", 
+      page_modified: "2024-07-28",
       generated_on: "2026-11-16"
     }
   end
